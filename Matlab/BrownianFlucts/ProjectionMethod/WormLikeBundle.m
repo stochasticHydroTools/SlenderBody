@@ -1,22 +1,32 @@
 % Parameters for chain and mobility
-function WormLikeBundle(seed,Nlinks,nCL,dt,Fext0)
+function WormLikeBundle(seed,Fext0,Geo)
 addpath(genpath('../../'))
-%Nlinks=15;
+Nlinks=15;
+nCLPerFib = 2;
 nFib=8;
-CLincr = (Nlinks+1)/nCL;
-if (nCL==0)
+CLincr = (Nlinks+1)/nCLPerFib;
+if (nCLPerFib==0)
     LinkLocs=[];
 else
-    LinkLocs = [CLincr*(1:nCL)];
+    LinkLocs = [CLincr*(1:nCLPerFib)];
 end
-%Fext0=0;
+AllLinks=[];
+if (Geo=='S')
+for k=1:length(LinkLocs)
+    AllLinks = [AllLinks [(0:nFib-1)*(Nlinks+1)+LinkLocs(k); [1:nFib-1 0]*(Nlinks+1)+LinkLocs(k)]];
+end
+elseif (Geo=='C')
+AllLinks = [2+(0:Nlinks-2)*(Nlinks+2); 2+(1:Nlinks-1)*(Nlinks+2)];
+AllLinks(AllLinks>nFib*(Nlinks+1))=AllLinks(AllLinks>nFib*(Nlinks+1))-nFib*(Nlinks+1);
+end
+%Fext0=-0.2;
 r = 0.1; % radius of circle around which fibers go
 dth = 2*pi/nFib;
 th=(0:nFib-1)'*dth;
 x0s = [r*cos(th) r*sin(th) zeros(nFib,1)];
 clamp0=1;
 %seed=1;
-%dt=2e-4;
+dt=2e-4;
 nRuns=1;
 ds = 1/Nlinks;
 L = ds*Nlinks;
@@ -26,7 +36,7 @@ K_b = lp*kbT;
 a = 1e-2;
 mu = 1;
 implicit=1;
-tf = 100;
+tf = 20;
 nSt = (tf/dt);
 saveEvery = max(1e-2/dt,1);
 nSave = floor(1e-10+nSt/saveEvery);
@@ -34,12 +44,9 @@ rng(seed);
 MaxIts = 10;
 tol = 1e-10;
 
-Mobility = @(x) MobRPY(x,a,mu,ds);
-GC = @(x) GradMat(x,clamp0,nFib,LinkLocs);
-cfcn = @(x) c(x,ds,clamp0,nFib,x0s,LinkLocs);
 FailureRates = zeros(nRuns,1);
 AllItCounts = zeros(nRuns,nSave);
-AllEE  = zeros(nRuns,nSave);
+AllEE  = zeros(nRuns,nSave*nFib);
 Xpts=[];
 zcoords=[];
 
@@ -51,7 +58,15 @@ for iFib=1:nFib
     x=[x; reshape(([0 0 0; cumsum(ds*tau)])',[],1)+repmat(x0s(iFib,:)',Nlinks+1,1)];
 end
 nX = length(x);
-
+LinkDists = zeros(1,size(AllLinks,2));
+for iL=1:size(AllLinks,2)
+    iPt = AllLinks(1,iL);
+    jPt = AllLinks(2,iL);
+    LinkDists(iL)=norm(x(3*iPt-2:3*iPt)-x(3*jPt-2:3*jPt));
+end
+Mobility = @(x) MobRPY(x,a,mu,ds);
+GC = @(x) GradMat(x,clamp0,nFib,AllLinks);
+cfcn = @(x) c(x,ds,clamp0,nFib,x0s,AllLinks,LinkDists);
 
 % The energy matrix
 EMat1 = WLCEnergyMatrix(K_b,Nlinks,ds);
@@ -107,15 +122,11 @@ for iT=1:nSt
             plot3(xthis(:,1),xthis(:,2),xthis(:,3),'-o')
             hold on
         end
-        for iLoc=LinkLocs
-            for iFib=1:nFib-1
-                CLpts = [xnow(iFib*NxPer+iLoc,:);xnow((iFib-1)*NxPer+iLoc,:)];
-                plot3(CLpts(:,1),CLpts(:,2),CLpts(:,3),':k')
-            end
-            if (nFib>2) % Hook the last one to the first
-                CLpts=[xnow(iLoc,:);xnow((nFib-1)*NxPer+iLoc,:)];
-                plot3(CLpts(:,1),CLpts(:,2),CLpts(:,3),':k')
-            end
+        for iL=1:length(LinkDists)
+            iPt = AllLinks(1,iL);
+            jPt = AllLinks(2,iL);
+            CLpts = [xnow(iPt,:);xnow(jPt,:)];
+            plot3(CLpts(:,1),CLpts(:,2),CLpts(:,3),':k')
         end
         xlim([-0.25 0.25])
         ylim([-0.25 0.25])
@@ -130,7 +141,7 @@ AllEE(iRun,:)=eedists;
 FailureRates(iRun) = nFail/nSt;
 AllItCounts(iRun,:)=NumIts;
 end
-save(strcat('BundleNFib',num2str(nFib),'_nCL',num2str(nCL),'Fext',num2str(Fext0),'RPY',num2str(Nlinks),'_dt',...
+save(strcat('Bundle',Geo,'NFib',num2str(nFib),'_nCL',num2str(nCLPerFib),'Fext',num2str(Fext0),'RPY',num2str(Nlinks),'_dt',...
     num2str(dt),'_',num2str(seed),'.mat'))
 end
 
@@ -145,7 +156,7 @@ function EnergyMat = WLCEnergyMatrix(K_b,Nlinks,ds)
     EnergyMat = K_b*kron(sparse(EnergyMat),eye(3))/ds^3;
 end
 
-function cdAll = c(x,ds,clamp0,nFib,x0s,LinkLocs)
+function cdAll = c(x,ds,clamp0,nFib,x0s,AllLinks,LinkDists)
     if (size(x,2)==1)
         x=reshape(x,3,[])';
     end
@@ -165,21 +176,16 @@ function cdAll = c(x,ds,clamp0,nFib,x0s,LinkLocs)
         cdAll=[cdAll;cd];
     end
     % Cross linking constraint
-    if (nFib>1 & ~isempty(LinkLocs))
-        for iLoc=LinkLocs
-            for iFib=1:nFib-1
-                diff = norm(x0s(iFib+1,:)-x0s(iFib,:));
-                cdAll = [cdAll; norm(x(iFib*Nx+iLoc,:)-x((iFib-1)*Nx+iLoc,:))^2-diff^2];
-            end
-            if (nFib>2) % Hook the last one to the first
-                diff = norm(x0s(1,:)-x0s(nFib,:));
-                cdAll = [cdAll; norm(x(iLoc,:)-x((nFib-1)*Nx+iLoc,:))^2-diff^2];
-            end
+    if (~isempty(AllLinks))
+        for iL=1:length(LinkDists)
+            iPt = AllLinks(1,iL);
+            jPt = AllLinks(2,iL);
+            cdAll=[cdAll; norm(x(iPt,:)-x(jPt,:))^2-LinkDists(iL)^2];
         end
     end
 end
 
-function CAll = GradMat(x,clamp0,nFib,LinkLocs)
+function CAll = GradMat(x,clamp0,nFib,AllLinks)
     if (size(x,2)==1)
         x=reshape(x,3,[])';
     end
@@ -203,22 +209,15 @@ function CAll = GradMat(x,clamp0,nFib,LinkLocs)
         CAll=blkdiag(CAll,C);
     end
     % Cross linking constraint
-    if (nFib>1 & ~isempty(LinkLocs))
-        for iLoc=LinkLocs
-            for iFib=1:nFib-1
-                CRow = zeros(1,3*Nx*nFib);
-                dispv = x(iFib*Nx+iLoc,:)-x((iFib-1)*Nx+iLoc,:);
-                CRow(3*(iFib*Nx)+(3*iLoc-2:3*iLoc))=2*dispv;
-                CRow(3*((iFib-1)*Nx)+(3*iLoc-2:3*iLoc))=-2*dispv;
-                CAll=[CAll;CRow];
-            end
-            if (nFib>2) % Hook the last one to the first
-                CRow = zeros(1,3*Nx*nFib);
-                dispv = x(iLoc,:)-x((nFib-1)*Nx+iLoc,:);
-                CRow(3*iLoc-2:3*iLoc)=2*dispv;
-                CRow(3*((nFib-1)*Nx)+(3*iLoc-2:3*iLoc))=-2*dispv;
-                CAll=[CAll;CRow];
-            end
+    if (~isempty(AllLinks))
+        for iL=1:size(AllLinks,2)
+            iPt = AllLinks(1,iL);
+            jPt = AllLinks(2,iL);
+            CRow = zeros(1,3*Nx*nFib);
+            dispv = x(iPt,:)-x(jPt,:);
+            CRow(3*iPt-2:3*iPt)=2*dispv;
+            CRow(3*jPt-2:3*jPt)=-2*dispv;
+            CAll=[CAll;CRow];
         end
     end
 end
