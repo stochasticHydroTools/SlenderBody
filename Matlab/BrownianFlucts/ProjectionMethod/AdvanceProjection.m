@@ -1,6 +1,6 @@
 function [xg,newtits,newtfail,matfail] = ...
     AdvanceProjection(x,dt,kbT,EMat,Mobility,CMat,cfcn,...
-    MaxIts,tol,nC,implicit,opts)
+    MaxIts,tol,nC,implicit,opts,Fex)
     nX = length(x);
     M = Mobility(x);
     Mhalf = chol(M)';
@@ -18,7 +18,11 @@ function [xg,newtits,newtfail,matfail] = ...
 
     % Take unconstrained step 
     W = randn(nX,1);
-    ExPart = dt*kbT*divMtru+sqrt(2*dt*kbT)*Mhalf*W;
+    try
+        ExPart = dt*(M*Fex+kbT*divMtru)+sqrt(2*dt*kbT)*Mhalf*W;
+    catch
+        ExPart = dt*kbT*divMtru+sqrt(2*dt*kbT)*Mhalf*W;
+    end
     if (implicit)
         xtilde = (eye(nX)+dt*M*EMat) \ (x+ExPart);
     else
