@@ -1,31 +1,30 @@
 % Parameters for chain and mobility
-%function WormLikeBundle(seed,Fext0,Geo)
-seed=1;
-Fext0=-0.15;
-Geo='C';
+function WormLikeBundle(seed,Fext0,Geo,nCLPerFib)
+%seed=1;
+%Fext0=-0.15;
+%Geo='C';
 addpath(genpath('../../'))
 Nlinks=15;
 nFib=8;
 AllLinks=[];
-nCLPerFib = 4;
 % Cross link geometries
 if (Geo=='S')
     CLincr = (Nlinks+1)/nCLPerFib;
-    if (nCLPerFib==0)
-        LinkLocs=[];
-    else
     LinkLocs = [CLincr*(1:nCLPerFib)];
-    end
+    LinkLocs(LinkLocs<=2)=[];
     for k=1:length(LinkLocs)
         AllLinks = [AllLinks [(0:nFib-1)*(Nlinks+1)+LinkLocs(k); [1:nFib-1 0]*(Nlinks+1)+LinkLocs(k)]];
     end
 elseif (Geo=='C')
     if (nCLPerFib==2)
         AllLinks = [2+(0:Nlinks-2)*(Nlinks+2); 2+(1:Nlinks-1)*(Nlinks+2)];
-    elseif (nCLPerFib==4)
+    else
         AllLinks = [2+(0:Nlinks-2)*(Nlinks+2); 2+(1:Nlinks-1)*(Nlinks+2)];
-        AllLinks = [AllLinks [2+nFib/2*(Nlinks+1)+(0:Nlinks-2)*(Nlinks+2); 2+nFib/2*(Nlinks+1)+(1:Nlinks-1)*(Nlinks+2)]];
+        for iF=1:nFib-1
+            AllLinks = [AllLinks [2+iF*(Nlinks+1)+(0:Nlinks-2)*(Nlinks+2); 2+iF*(Nlinks+1)+(1:Nlinks-1)*(Nlinks+2)]];
+        end
     end
+    AllLinks=unique(AllLinks','rows')';
     while (any( AllLinks(AllLinks>nFib*(Nlinks+1))))
     AllLinks(AllLinks>nFib*(Nlinks+1))=AllLinks(AllLinks>nFib*(Nlinks+1))-nFib*(Nlinks+1);
     end
@@ -47,7 +46,7 @@ K_b = lp*kbT;
 a = 1e-2;
 mu = 1;
 implicit=1;
-tf = 20;
+tf = 40;
 nSt = (tf/dt);
 saveEvery = max(1e-2/dt,1);
 nSave = floor(1e-10+nSt/saveEvery);
@@ -127,7 +126,7 @@ for iT=1:nSt
             eedists(iFib+nFib*(index-1))=norm(xnow((iFib-1)*NxPer+1,:)-xnow((iFib-1)*NxPer+NxPer,:));
         end
         zcoords = [zcoords; mean(xnow(NxPer:NxPer:end,3))];
-        if (1)
+        if (0)
         for iFib=1:nFib
             xthis = xnow((iFib-1)*NxPer+(1:NxPer),:);
             plot3(xthis(:,1),xthis(:,2),xthis(:,3),'-o')
@@ -154,7 +153,7 @@ AllItCounts(iRun,:)=NumIts;
 end
 save(strcat('Bundle',Geo,'NFib',num2str(nFib),'_nCL',num2str(nCLPerFib),'Fext',num2str(Fext0),'RPY',num2str(Nlinks),'_dt',...
     num2str(dt),'_',num2str(seed),'.mat'))
-%end
+end
 
 function EnergyMat = WLCEnergyMatrix(K_b,Nlinks,ds)
     N = Nlinks+1;
