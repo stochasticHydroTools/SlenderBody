@@ -65,13 +65,15 @@ function [xg,it,fail] = NewtonSolveProjection(x0,xtilde,...
     for it=1:MaxIts
         % Compute the gradient and Hessian at x
         C = GradFcn(xg);
-        J = [eye(nX) -Mhalf*Chalf'; C zeros(nC)];
+        %J = [eye(nX) -Mhalf*Chalf'; C zeros(nC)];
         ceqc=cfcn(xg);
         resid = [(xg-xtilde) - Mhalf *Chalf'*lam;ceqc ];
         er=norm(resid);
         Allresids(it)=er;
         if (er > tol)
-            newsol = [xg;lam] - J \ resid;
+            dlam = -(C*Mhalf*Chalf') \ (C*resid(1:nX)-resid(nX+1:end));
+            dx = Mhalf*Chalf'*dlam + resid(1:nX);
+            newsol = [xg;lam] -  [dx;dlam];%J \ resid;
             xg = newsol(1:nX);
             lam = newsol(nX+1:end);
         else

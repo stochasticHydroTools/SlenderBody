@@ -1,23 +1,34 @@
 % Parameters for chain and mobility
-function WormLikeBundle(seed,Fext0,Geo)
+%function WormLikeBundle(seed,Fext0,Geo)
+seed=1;
+Fext0=-0.15;
+Geo='C';
 addpath(genpath('../../'))
 Nlinks=15;
-nCLPerFib = 2;
 nFib=8;
-CLincr = (Nlinks+1)/nCLPerFib;
-if (nCLPerFib==0)
-    LinkLocs=[];
-else
-    LinkLocs = [CLincr*(1:nCLPerFib)];
-end
 AllLinks=[];
+nCLPerFib = 4;
+% Cross link geometries
 if (Geo=='S')
-for k=1:length(LinkLocs)
-    AllLinks = [AllLinks [(0:nFib-1)*(Nlinks+1)+LinkLocs(k); [1:nFib-1 0]*(Nlinks+1)+LinkLocs(k)]];
-end
+    CLincr = (Nlinks+1)/nCLPerFib;
+    if (nCLPerFib==0)
+        LinkLocs=[];
+    else
+    LinkLocs = [CLincr*(1:nCLPerFib)];
+    end
+    for k=1:length(LinkLocs)
+        AllLinks = [AllLinks [(0:nFib-1)*(Nlinks+1)+LinkLocs(k); [1:nFib-1 0]*(Nlinks+1)+LinkLocs(k)]];
+    end
 elseif (Geo=='C')
-AllLinks = [2+(0:Nlinks-2)*(Nlinks+2); 2+(1:Nlinks-1)*(Nlinks+2)];
-AllLinks(AllLinks>nFib*(Nlinks+1))=AllLinks(AllLinks>nFib*(Nlinks+1))-nFib*(Nlinks+1);
+    if (nCLPerFib==2)
+        AllLinks = [2+(0:Nlinks-2)*(Nlinks+2); 2+(1:Nlinks-1)*(Nlinks+2)];
+    elseif (nCLPerFib==4)
+        AllLinks = [2+(0:Nlinks-2)*(Nlinks+2); 2+(1:Nlinks-1)*(Nlinks+2)];
+        AllLinks = [AllLinks [2+nFib/2*(Nlinks+1)+(0:Nlinks-2)*(Nlinks+2); 2+nFib/2*(Nlinks+1)+(1:Nlinks-1)*(Nlinks+2)]];
+    end
+    while (any( AllLinks(AllLinks>nFib*(Nlinks+1))))
+    AllLinks(AllLinks>nFib*(Nlinks+1))=AllLinks(AllLinks>nFib*(Nlinks+1))-nFib*(Nlinks+1);
+    end
 end
 %Fext0=-0.2;
 r = 0.1; % radius of circle around which fibers go
@@ -116,7 +127,7 @@ for iT=1:nSt
             eedists(iFib+nFib*(index-1))=norm(xnow((iFib-1)*NxPer+1,:)-xnow((iFib-1)*NxPer+NxPer,:));
         end
         zcoords = [zcoords; mean(xnow(NxPer:NxPer:end,3))];
-        if (0)
+        if (1)
         for iFib=1:nFib
             xthis = xnow((iFib-1)*NxPer+(1:NxPer),:);
             plot3(xthis(:,1),xthis(:,2),xthis(:,3),'-o')
@@ -143,7 +154,7 @@ AllItCounts(iRun,:)=NumIts;
 end
 save(strcat('Bundle',Geo,'NFib',num2str(nFib),'_nCL',num2str(nCLPerFib),'Fext',num2str(Fext0),'RPY',num2str(Nlinks),'_dt',...
     num2str(dt),'_',num2str(seed),'.mat'))
-end
+%end
 
 function EnergyMat = WLCEnergyMatrix(K_b,Nlinks,ds)
     N = Nlinks+1;
